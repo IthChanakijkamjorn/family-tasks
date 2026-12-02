@@ -11,6 +11,10 @@ You speak a task in Thai, and it shows up on every screen (wall tablet + phones)
 - 🔊 Read a task aloud in Thai.
 - 🖥️ Big-screen mode for the wall tablet.
 - ☁️ Syncs live across devices with Firebase (free). Without it, tasks are saved on that one device.
+- 🧹 Tasks finished more than 7 days ago are deleted automatically (change `KEEP_DAYS` in `app.js`). Unfinished tasks are never deleted.
+
+## Cost: free
+Firebase's free **Spark** plan needs no credit card. Its limits are 1 GB of storage, 50,000 reads/day and 20,000 writes/day, which is far more than a family uses (roughly 100 tasks ≈ 50 KB). If you ever go over, it stops working until the next day; it never charges you.
 
 ## 1. Try it locally
 ```bash

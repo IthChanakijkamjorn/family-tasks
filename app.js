@@ -148,6 +148,19 @@ function taskItem(t, finished) {
   return li;
 }
 
+// Delete tasks finished more than KEEP_DAYS ago to keep the database small (and free).
+const KEEP_DAYS = 7;
+const deleting = new Set();
+function cleanupOld() {
+  const cutoff = Date.now() - KEEP_DAYS * DAY;
+  for (const t of tasks) {
+    if (t.doneAt && t.doneAt < cutoff && !deleting.has(t.id)) {
+      deleting.add(t.id);
+      store.remove(t.id).catch(() => deleting.delete(t.id));
+    }
+  }
+}
+
 async function addTask(text) {
   text = text.trim();
   if (!text) return;
@@ -206,6 +219,7 @@ function setupClock() {
   const tick = () => {
     $("clock").textContent = new Date().toLocaleString("th-TH", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     render(); // refresh "x minutes ago"
+    if (store) cleanupOld();
   };
   tick();
   setInterval(tick, 60000);
@@ -232,7 +246,7 @@ async function main() {
     else if (document.fullscreenElement) document.exitFullscreen();
   };
 
-  store.subscribe((list) => { tasks = list; render(); });
+  store.subscribe((list) => { tasks = list; render(); cleanupOld(); });
   setupClock();
 }
 
