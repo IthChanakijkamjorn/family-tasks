@@ -303,7 +303,9 @@ async function main() {
   setupPeople();
   setupVoice();
   $("addBtn").onclick = async () => { if (await addTask($("text").value)) $("text").value = ""; };
-  $("text").onkeydown = (e) => e.key === "Enter" && !e.isComposing && $("addBtn").click();
+  $("text").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) $("addBtn").click();
+  });
   $("kioskBtn").onclick = () => {
     document.body.classList.toggle("kiosk");
     if (document.body.classList.contains("kiosk")) document.documentElement.requestFullscreen?.().catch(() => {});
