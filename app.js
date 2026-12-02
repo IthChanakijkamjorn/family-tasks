@@ -215,7 +215,7 @@ function setupVoice() {
   const ERRORS = {
     "not-allowed": "กรุณาอนุญาตไมโครโฟนในเบราว์เซอร์",
     "service-not-allowed": "กรุณาอนุญาตไมโครโฟนในเบราว์เซอร์",
-    "audio-capture": "ไม่พบไมโครโฟน",
+    "audio-capture": "ไม่พบไมโครโฟน: เช็คว่าเสียบไมค์ และเปิดสิทธิ์ไมค์ใน Windows/Mac Settings",
     "network": "ต้องต่ออินเทอร์เน็ต และใช้ Chrome/Edge/Safari (Brave ใช้ไม่ได้)",
     "language-not-supported": "เบราว์เซอร์นี้ไม่รองรับภาษาไทย",
   };
