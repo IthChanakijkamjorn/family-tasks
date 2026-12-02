@@ -1,5 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const DAY = 24 * 60 * 60 * 1000;
+// crypto.randomUUID is missing on older phones/tablets, so fall back to a simple random id.
+const newId = () => crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
 
 // ---------- Family code (keeps each family's list separate) ----------
 function getFamilyCode() {
@@ -27,7 +29,7 @@ function localStore() {
   return {
     label: "💾 บันทึกในเครื่องนี้เท่านั้น",
     subscribe(fn) { listener = fn; emit(); },
-    async add(task) { write([...read(), { id: crypto.randomUUID(), ...task }]); emit(); },
+    async add(task) { write([...read(), { id: newId(), ...task }]); emit(); },
     async update(id, patch) { write(read().map((t) => (t.id === id ? { ...t, ...patch } : t))); emit(); },
     async remove(id) { write(read().filter((t) => t.id !== id)); emit(); },
   };
@@ -76,6 +78,13 @@ function timeAgo(ms) {
   if (h < 24) return `${h} ชั่วโมงที่แล้ว`;
   return `${Math.floor(h / 24)} วันที่แล้ว`;
 }
+function formatTime(ms) {
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
+  if (ms >= startOfToday()) return `วันนี้ ${time} น.`;
+  if (ms >= startOfToday() - DAY) return `เมื่อวาน ${time} น.`;
+  return `${d.toLocaleDateString("th-TH", { day: "numeric", month: "short" })} ${time} น.`;
+}
 function startOfToday() { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
 
 // ---------- App ----------
@@ -116,7 +125,9 @@ function taskItem(t, finished) {
     who.textContent = t.who;
     meta.append(who);
   }
-  meta.append(finished ? `เสร็จ ${timeAgo(t.doneAt)}` : `เพิ่ม ${timeAgo(t.createdAt)}`);
+  meta.append(finished
+    ? `🕒 เพิ่ม ${formatTime(t.createdAt)} · ✅ เสร็จ ${formatTime(t.doneAt)}`
+    : `🕒 ${formatTime(t.createdAt)} (${timeAgo(t.createdAt)})`);
   body.append(text, meta);
 
   const sayBtn = document.createElement("button");
@@ -164,8 +175,15 @@ function cleanupOld() {
 async function addTask(text) {
   text = text.trim();
   if (!text) return;
-  await store.add({ text, who: selectedWho, createdAt: Date.now(), doneAt: null });
-  toast("เพิ่มแล้ว: " + text);
+  try {
+    await store.add({ text, who: selectedWho, createdAt: Date.now(), doneAt: null });
+    toast("เพิ่มแล้ว: " + text);
+    return true;
+  } catch (e) {
+    console.error(e);
+    toast("⚠️ เพิ่มไม่ได้: " + (e.message || e));
+    return false;
+  }
 }
 
 function setupPeople() {
@@ -223,7 +241,7 @@ function setupVoice() {
     setUI(false);
     const t = text();
     committed = sessionFinal = "";
-    if (t) { await addTask(t); $("text").value = ""; }
+    if (t && (await addTask(t))) $("text").value = "";
   };
   const start = () => {
     wanted = true;
@@ -284,7 +302,7 @@ async function main() {
 
   setupPeople();
   setupVoice();
-  $("addBtn").onclick = () => { addTask($("text").value); $("text").value = ""; };
+  $("addBtn").onclick = async () => { if (await addTask($("text").value)) $("text").value = ""; };
   $("text").onkeydown = (e) => e.key === "Enter" && !e.isComposing && $("addBtn").click();
   $("kioskBtn").onclick = () => {
     document.body.classList.toggle("kiosk");
