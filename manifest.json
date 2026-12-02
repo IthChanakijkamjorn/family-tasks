@@ -1,0 +1,9 @@
+{
+  "name": "งานบ้าน",
+  "short_name": "งานบ้าน",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f6f8fa",
+  "theme_color": "#1f6feb",
+  "icons": []
+}

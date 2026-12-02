@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1f6feb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>งานบ้าน 🏠</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  :root { --bg:#f6f8fa; --card:#fff; --text:#1f2328; --muted:#656d76; --accent:#1f6feb; --ok:#1a7f37; --warn:#cf222e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Sarabun","Noto Sans Thai",system-ui,sans-serif; background:var(--bg); color:var(--text); font-size:20px; }
+  header { display:flex; align-items:center; justify-content:space-between; padding:12px 20px; background:var(--accent); color:#fff; }
+  header h1 { margin:0; font-size:28px; }
+  #clock { font-size:22px; }
+  #status { font-size:14px; opacity:.85; }
+  main { max-width:900px; margin:0 auto; padding:16px; }
+  .add { background:var(--card); border-radius:16px; padding:16px; box-shadow:0 1px 3px #0002; }
+  #mic { width:100%; padding:22px; font-size:28px; border:none; border-radius:14px; background:var(--accent); color:#fff; cursor:pointer; }
+  #mic.listening { background:var(--warn); animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity:.7; } }
+  .row { display:flex; gap:8px; margin-top:12px; }
+  #text { flex:1; font-size:22px; padding:12px; border:2px solid #d0d7de; border-radius:10px; font-family:inherit; }
+  .btn { font-size:20px; padding:10px 18px; border:none; border-radius:10px; cursor:pointer; font-family:inherit; }
+  .btn.primary { background:var(--ok); color:#fff; }
+  .people { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .chip { padding:8px 16px; border-radius:999px; border:2px solid #d0d7de; background:#fff; font-size:18px; cursor:pointer; font-family:inherit; }
+  .chip.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  h2 { margin:24px 4px 8px; font-size:22px; color:var(--muted); }
+  ul { list-style:none; padding:0; margin:0; }
+  li.task { display:flex; align-items:center; gap:12px; background:var(--card); border-radius:14px; padding:16px; margin-bottom:10px; box-shadow:0 1px 3px #0002; }
+  li.task .body { flex:1; }
+  li.task .t { font-size:28px; line-height:1.3; word-break:break-word; }
+  li.task .meta { font-size:15px; color:var(--muted); margin-top:4px; }
+  li.task .who { display:inline-block; background:#ddf4ff; color:#0969da; border-radius:999px; padding:2px 10px; margin-right:6px; }
+  li.task.old { border-left:6px solid #d4a72c; }
+  .done-btn { font-size:22px; padding:14px 18px; background:var(--ok); color:#fff; border:none; border-radius:12px; cursor:pointer; white-space:nowrap; font-family:inherit; }
+  .icon-btn { font-size:22px; background:none; border:none; cursor:pointer; padding:6px; }
+  li.task.finished { opacity:.55; }
+  li.task.finished .t { text-decoration:line-through; font-size:20px; }
+  .empty { text-align:center; color:var(--muted); padding:24px; font-size:22px; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#1f2328; color:#fff; padding:12px 20px; border-radius:10px; display:none; font-size:18px; }
+  body.kiosk .add .row, body.kiosk .people { display:none; }
+  body.kiosk li.task .t { font-size:36px; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>📋 งานบ้าน</h1><div id="status">กำลังโหลด…</div></div>
+  <div style="text-align:right">
+    <div id="clock"></div>
+    <button class="icon-btn" id="kioskBtn" title="โหมดจอใหญ่" style="color:#fff">🖥️</button>
+  </div>
+</header>
+<main>
+  <section class="add">
+    <button id="mic">🎤 กดแล้วพูดงานที่ต้องทำ</button>
+    <div class="row">
+      <input id="text" placeholder="หรือพิมพ์ที่นี่…" autocomplete="off">
+      <button class="btn primary" id="addBtn">เพิ่ม</button>
+    </div>
+    <div class="people" id="people"></div>
+  </section>
+
+  <h2>ต้องทำ (<span id="count">0</span>)</h2>
+  <ul id="todo"></ul>
+
+  <h2>เสร็จแล้ววันนี้ ✅</h2>
+  <ul id="done"></ul>
+</main>
+<div id="toast"></div>
+
+<script src="config.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

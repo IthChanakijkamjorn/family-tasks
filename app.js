@@ -1,0 +1,239 @@
+const $ = (id) => document.getElementById(id);
+const DAY = 24 * 60 * 60 * 1000;
+
+// ---------- Family code (keeps each family's list separate) ----------
+function getFamilyCode() {
+  const url = new URL(location.href);
+  let code = url.searchParams.get("family") || localStorage.getItem("familyCode");
+  if (!code) {
+    code = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  localStorage.setItem("familyCode", code);
+  if (url.searchParams.get("family") !== code) {
+    url.searchParams.set("family", code);
+    history.replaceState(null, "", url);
+  }
+  return code;
+}
+
+// ---------- Storage backends ----------
+function localStore() {
+  const KEY = "tasks";
+  const read = () => JSON.parse(localStorage.getItem(KEY) || "[]");
+  const write = (list) => localStorage.setItem(KEY, JSON.stringify(list));
+  let listener = () => {};
+  const emit = () => listener(read());
+  window.addEventListener("storage", (e) => e.key === KEY && emit());
+  return {
+    label: "💾 บันทึกในเครื่องนี้เท่านั้น",
+    subscribe(fn) { listener = fn; emit(); },
+    async add(task) { write([...read(), { id: crypto.randomUUID(), ...task }]); emit(); },
+    async update(id, patch) { write(read().map((t) => (t.id === id ? { ...t, ...patch } : t))); emit(); },
+    async remove(id) { write(read().filter((t) => t.id !== id)); emit(); },
+  };
+}
+
+async function firebaseStore(config, family) {
+  const v = "10.12.2";
+  const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${v}/firebase-app.js`);
+  const fs = await import(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore.js`);
+  const db = fs.initializeFirestore(initializeApp(config), {
+    localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }),
+  });
+  const col = fs.collection(db, "families", family, "tasks");
+  return {
+    label: "☁️ ซิงค์ทุกเครื่องแล้ว",
+    subscribe(fn) {
+      fs.onSnapshot(col, (snap) => fn(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+        (err) => setStatus("⚠️ เชื่อมต่อไม่ได้: " + err.code));
+    },
+    add: (task) => fs.addDoc(col, task),
+    update: (id, patch) => fs.updateDoc(fs.doc(col, id), patch),
+    remove: (id) => fs.deleteDoc(fs.doc(col, id)),
+  };
+}
+
+// ---------- UI helpers ----------
+function setStatus(msg) { $("status").textContent = msg; }
+function toast(msg) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => (el.style.display = "none"), 2500);
+}
+function speak(text) {
+  if (!("speechSynthesis" in window)) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "th-TH";
+  speechSynthesis.speak(u);
+}
+function timeAgo(ms) {
+  const m = Math.floor((Date.now() - ms) / 60000);
+  if (m < 1) return "เมื่อสักครู่";
+  if (m < 60) return `${m} นาทีที่แล้ว`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} ชั่วโมงที่แล้ว`;
+  return `${Math.floor(h / 24)} วันที่แล้ว`;
+}
+function startOfToday() { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+
+// ---------- App ----------
+let store;
+let tasks = [];
+let selectedWho = "";
+
+function render() {
+  const todo = tasks.filter((t) => !t.doneAt).sort((a, b) => a.createdAt - b.createdAt);
+  const done = tasks.filter((t) => t.doneAt && t.doneAt >= startOfToday()).sort((a, b) => b.doneAt - a.doneAt);
+  $("count").textContent = todo.length;
+
+  $("todo").replaceChildren(...(todo.length ? todo.map((t) => taskItem(t, false)) : [emptyItem("🎉 ไม่มีงานค้าง")]));
+  $("done").replaceChildren(...done.map((t) => taskItem(t, true)));
+}
+
+function emptyItem(text) {
+  const li = document.createElement("li");
+  li.className = "empty";
+  li.textContent = text;
+  return li;
+}
+
+function taskItem(t, finished) {
+  const li = document.createElement("li");
+  li.className = "task" + (finished ? " finished" : "") + (!finished && Date.now() - t.createdAt > DAY ? " old" : "");
+
+  const body = document.createElement("div");
+  body.className = "body";
+  const text = document.createElement("div");
+  text.className = "t";
+  text.textContent = t.text;
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  if (t.who) {
+    const who = document.createElement("span");
+    who.className = "who";
+    who.textContent = t.who;
+    meta.append(who);
+  }
+  meta.append(finished ? `เสร็จ ${timeAgo(t.doneAt)}` : `เพิ่ม ${timeAgo(t.createdAt)}`);
+  body.append(text, meta);
+
+  const sayBtn = document.createElement("button");
+  sayBtn.className = "icon-btn";
+  sayBtn.title = "อ่านออกเสียง";
+  sayBtn.textContent = "🔊";
+  sayBtn.onclick = () => speak((t.who ? t.who + " " : "") + t.text);
+
+  const delBtn = document.createElement("button");
+  delBtn.className = "icon-btn";
+  delBtn.title = "ลบ";
+  delBtn.textContent = "🗑️";
+  delBtn.onclick = () => confirm(`ลบ "${t.text}" ?`) && store.remove(t.id);
+
+  if (finished) {
+    const undo = document.createElement("button");
+    undo.className = "icon-btn";
+    undo.title = "ยังไม่เสร็จ";
+    undo.textContent = "↩️";
+    undo.onclick = () => store.update(t.id, { doneAt: null });
+    li.append(body, undo, delBtn);
+  } else {
+    const doneBtn = document.createElement("button");
+    doneBtn.className = "done-btn";
+    doneBtn.textContent = "✅ เสร็จแล้ว";
+    doneBtn.onclick = () => { store.update(t.id, { doneAt: Date.now() }); toast("เก่งมาก! 👏"); };
+    li.append(body, sayBtn, delBtn, doneBtn);
+  }
+  return li;
+}
+
+async function addTask(text) {
+  text = text.trim();
+  if (!text) return;
+  await store.add({ text, who: selectedWho, createdAt: Date.now(), doneAt: null });
+  toast("เพิ่มแล้ว: " + text);
+}
+
+function setupPeople() {
+  const names = window.FAMILY_MEMBERS || [];
+  const wrap = $("people");
+  const chips = ["ทุกคน", ...names].map((name, i) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (i === 0 ? " on" : "");
+    b.textContent = name;
+    b.onclick = () => {
+      selectedWho = i === 0 ? "" : name;
+      chips.forEach((c) => c.classList.toggle("on", c === b));
+    };
+    return b;
+  });
+  wrap.replaceChildren(...chips);
+}
+
+function setupVoice() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const mic = $("mic");
+  if (!SR) {
+    mic.textContent = "🎤 เบราว์เซอร์นี้ไม่รองรับเสียง (ใช้ Chrome)";
+    mic.disabled = true;
+    return;
+  }
+  const rec = new SR();
+  rec.lang = "th-TH";
+  rec.interimResults = true;
+  rec.continuous = false;
+  let listening = false;
+  let finalText = "";
+
+  rec.onstart = () => { listening = true; finalText = ""; mic.classList.add("listening"); mic.textContent = "👂 กำลังฟัง… พูดได้เลย"; };
+  rec.onresult = (e) => {
+    let interim = "";
+    for (const r of e.results) (r.isFinal ? (finalText = r[0].transcript) : (interim += r[0].transcript));
+    $("text").value = finalText || interim;
+  };
+  rec.onerror = (e) => toast(e.error === "not-allowed" ? "กรุณาอนุญาตไมโครโฟน" : "ฟังไม่ชัด ลองอีกครั้ง");
+  rec.onend = async () => {
+    listening = false;
+    mic.classList.remove("listening");
+    mic.textContent = "🎤 กดแล้วพูดงานที่ต้องทำ";
+    if (finalText) { await addTask(finalText); $("text").value = ""; }
+  };
+  mic.onclick = () => (listening ? rec.stop() : rec.start());
+}
+
+function setupClock() {
+  const tick = () => {
+    $("clock").textContent = new Date().toLocaleString("th-TH", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    render(); // refresh "x minutes ago"
+  };
+  tick();
+  setInterval(tick, 60000);
+}
+
+async function main() {
+  const family = getFamilyCode();
+  try {
+    store = window.FIREBASE_CONFIG ? await firebaseStore(window.FIREBASE_CONFIG, family) : localStore();
+  } catch (e) {
+    console.error(e);
+    store = localStore();
+    store.label = "⚠️ ออฟไลน์ (บันทึกในเครื่องนี้)";
+  }
+  setStatus(store.label);
+
+  setupPeople();
+  setupVoice();
+  $("addBtn").onclick = () => { addTask($("text").value); $("text").value = ""; };
+  $("text").onkeydown = (e) => e.key === "Enter" && !e.isComposing && $("addBtn").click();
+  $("kioskBtn").onclick = () => {
+    document.body.classList.toggle("kiosk");
+    if (document.body.classList.contains("kiosk")) document.documentElement.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement) document.exitFullscreen();
+  };
+
+  store.subscribe((list) => { tasks = list; render(); });
+  setupClock();
+}
+
+main();

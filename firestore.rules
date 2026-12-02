@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Each family uses a long secret code in the URL. Collections can't be listed,
+    // so only people with the link can read or write that family's tasks.
+    match /families/{family}/tasks/{task} {
+      allow read, write: if family.size() >= 20;
+    }
+  }
+}
