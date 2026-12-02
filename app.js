@@ -192,27 +192,73 @@ function setupVoice() {
     mic.disabled = true;
     return;
   }
+  const MAX_MS = 15000;    // stop after 15 s no matter what
+  const SILENCE_MS = 2500; // stop 2.5 s after the person stops talking
+  const ERRORS = {
+    "not-allowed": "กรุณาอนุญาตไมโครโฟนในเบราว์เซอร์",
+    "service-not-allowed": "กรุณาอนุญาตไมโครโฟนในเบราว์เซอร์",
+    "audio-capture": "ไม่พบไมโครโฟน",
+    "network": "ต้องต่ออินเทอร์เน็ต และใช้ Chrome/Edge/Safari (Brave ใช้ไม่ได้)",
+    "language-not-supported": "เบราว์เซอร์นี้ไม่รองรับภาษาไทย",
+  };
+
   const rec = new SR();
   rec.lang = "th-TH";
   rec.interimResults = true;
-  rec.continuous = false;
-  let listening = false;
-  let finalText = "";
+  rec.continuous = true;
 
-  rec.onstart = () => { listening = true; finalText = ""; mic.classList.add("listening"); mic.textContent = "👂 กำลังฟัง… พูดได้เลย"; };
+  let wanted = false;   // user wants us to keep listening
+  let running = false;  // recognizer is actually running
+  let committed = "";   // text from earlier recognizer sessions (after auto-restart)
+  let sessionFinal = "";
+  let maxTimer, silenceTimer;
+
+  const text = () => (committed + " " + sessionFinal).trim();
+  const setUI = (on) => {
+    mic.classList.toggle("listening", on);
+    mic.textContent = on ? "👂 กำลังฟัง… พูดเสร็จแล้วกดอีกครั้ง" : "🎤 กดแล้วพูดงานที่ต้องทำ";
+  };
+  const stop = () => { wanted = false; clearTimeout(maxTimer); clearTimeout(silenceTimer); if (running) rec.stop(); else finish(); };
+  const finish = async () => {
+    setUI(false);
+    const t = text();
+    committed = sessionFinal = "";
+    if (t) { await addTask(t); $("text").value = ""; }
+  };
+  const start = () => {
+    wanted = true;
+    committed = sessionFinal = "";
+    $("text").value = "";
+    setUI(true);
+    maxTimer = setTimeout(stop, MAX_MS);
+    try { rec.start(); } catch { /* already started */ }
+  };
+
+  rec.onstart = () => { running = true; sessionFinal = ""; };
   rec.onresult = (e) => {
-    let interim = "";
-    for (const r of e.results) (r.isFinal ? (finalText = r[0].transcript) : (interim += r[0].transcript));
-    $("text").value = finalText || interim;
+    let fin = "", interim = "";
+    for (const r of e.results) r.isFinal ? (fin += r[0].transcript) : (interim += r[0].transcript);
+    sessionFinal = fin;
+    $("text").value = (text() + " " + interim).trim();
+    clearTimeout(silenceTimer);
+    silenceTimer = setTimeout(stop, SILENCE_MS);
   };
-  rec.onerror = (e) => toast(e.error === "not-allowed" ? "กรุณาอนุญาตไมโครโฟน" : "ฟังไม่ชัด ลองอีกครั้ง");
-  rec.onend = async () => {
-    listening = false;
-    mic.classList.remove("listening");
-    mic.textContent = "🎤 กดแล้วพูดงานที่ต้องทำ";
-    if (finalText) { await addTask(finalText); $("text").value = ""; }
+  rec.onerror = (e) => {
+    if (e.error === "no-speech" || e.error === "aborted") return; // onend will restart if still wanted
+    wanted = false;
+    clearTimeout(maxTimer);
+    toast("🎤 " + (ERRORS[e.error] || "เกิดข้อผิดพลาด: " + e.error));
   };
-  mic.onclick = () => (listening ? rec.stop() : rec.start());
+  rec.onend = () => {
+    running = false;
+    committed = text();
+    sessionFinal = "";
+    // Browsers often end recognition early on their own; keep going until the user is done.
+    if (wanted) { try { rec.start(); return; } catch { wanted = false; } }
+    clearTimeout(maxTimer);
+    finish();
+  };
+  mic.onclick = () => (wanted ? stop() : start());
 }
 
 function setupClock() {
